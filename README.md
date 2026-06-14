@@ -4,7 +4,7 @@ A data analysis and machine learning project exploring the Google Play Store app
 
 ## 🚀 Demo
 
-[![Streamlit App](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=Streamlit&logoColor=white)]()
+[![Streamlit App](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=Streamlit&logoColor=white)](https://app-play-store-96ospjomhfue5gfclhcvzh.streamlit.app)
 
 ## Features
 
