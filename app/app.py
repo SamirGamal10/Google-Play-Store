@@ -7,6 +7,7 @@ from plotly.subplots import make_subplots # pyright: ignore[reportMissingImports
 import joblib # pyright: ignore[reportMissingImports]
 import os
 from sklearn.preprocessing import LabelEncoder, StandardScaler # pyright: ignore[reportMissingModuleSource]
+from sklearn.ensemble import GradientBoostingRegressor # pyright: ignore[reportMissingModuleSource]
 
 st.set_page_config(
     page_title="Google Play Store Analysis",
@@ -22,29 +23,37 @@ def load_data():
     df = pd.read_csv(DATA_PATH)
     df["Last Updated"] = pd.to_datetime(df["Last Updated"])
     df["Size_MB"] = df["Size"]
+    df["Size"] = df["Size"].fillna(df["Size"].median())
     return df
 
 @st.cache_resource
-def load_model():
-    return joblib.load(MODEL_PATH)
-
-@st.cache_resource
-def get_preprocessors():
+def get_or_train_model():
+    """Try loading the saved model; fall back to training a fresh one."""
+    try:
+        model = joblib.load(MODEL_PATH)
+        return model, "loaded"
+    except Exception:
+        pass
     df = load_data()
+    cols_to_drop = ["App", "Last Updated", "Current Ver", "Android Ver", "Size_Category", "Size_MB"]
+    df_ml = df.drop(columns=[c for c in cols_to_drop if c in df.columns])
+    df_ml["Size"] = df_ml["Size"].fillna(df_ml["Size"].median())
     cat_cols = ["Category", "Type", "Content Rating", "Genres"]
     encoders = {}
     for col in cat_cols:
         le = LabelEncoder()
-        le.fit(df[col].astype(str))
+        df_ml[col] = le.fit_transform(df_ml[col].astype(str))
         encoders[col] = le
     num_cols = ["Reviews", "Size", "Installs", "Price", "Updated_Year", "Updated_Month"]
     all_cols = cat_cols + num_cols
-    X = df[all_cols].copy()
-    for col in cat_cols:
-        X[col] = encoders[col].transform(X[col].astype(str))
+    X = df_ml[all_cols]
+    y = df_ml["Rating"]
     scaler = StandardScaler()
-    scaler.fit(X)
-    return encoders, scaler
+    X_scaled = scaler.fit_transform(X)
+    model = GradientBoostingRegressor(n_estimators=100, random_state=42)
+    model.fit(X_scaled, y)
+    combined = {"model": model, "encoders": encoders, "scaler": scaler}
+    return combined, "trained"
 
 df = load_data()
 
@@ -184,23 +193,13 @@ else:
         "**Gradient Boosting Regressor** model."
     )
 
-    model = None
-    encoders = None
-    scaler = None
     with st.spinner("Loading model..."):
-        try:
-            model = load_model()
-            encoders, scaler = get_preprocessors()
-        except Exception as e:
-            st.error(
-                "**Model unavailable.** The rating predictor model could not be loaded. "
-                "This is likely due to a scikit-learn version mismatch between the "
-                "training and deployment environments."
-            )
-            st.info(
-                "To fix this, re-run the ML notebook (`notebook/Google Play Store ML.ipynb`) "
-                "on this server or in a matching Python environment, then redeploy."
-            )
+        result, source = get_or_train_model()
+        if source == "trained":
+            st.info("Model trained on the fly (saved pickle was incompatible).")
+    model = result.get("model")
+    encoders = result.get("encoders")
+    scaler = result.get("scaler")
 
     if model is not None:
         col1, col2, col3 = st.columns(3)
