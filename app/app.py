@@ -47,8 +47,6 @@ def get_preprocessors():
     return encoders, scaler
 
 df = load_data()
-model = load_model()
-encoders, scaler = get_preprocessors()
 
 st.sidebar.markdown(
     "<h1 style='text-align: center;'>📱 Google Play<br>Store Analytics</h1>",
@@ -186,71 +184,90 @@ else:
         "**Gradient Boosting Regressor** model."
     )
 
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        category = st.selectbox("Category", sorted(df["Category"].unique()))
-        app_type = st.selectbox("Type", ["Free", "Paid"])
-        content_rating = st.selectbox("Content Rating", sorted(df["Content Rating"].unique()))
-        genres = st.selectbox("Genres", sorted(df["Genres"].unique()))
-
-    with col2:
-        reviews = st.number_input("Reviews", min_value=0, value=1000, step=100)
-        size_mb = st.number_input("Size (MB)", min_value=0.0, value=20.0, step=1.0)
-        installs = st.number_input("Installs", min_value=0, value=100000, step=10000)
-
-    with col3:
-        price = st.number_input("Price ($)", min_value=0.0, value=0.0, step=0.99)
-        updated_year = st.selectbox("Last Updated Year", sorted(df["Updated_Year"].unique()))
-        updated_month = st.selectbox("Last Updated Month", list(range(1, 13)))
-
-    if st.button("Predict Rating", type="primary", use_container_width=True):
-        cat_cols = ["Category", "Type", "Content Rating", "Genres"]
-        input_data = {
-            "Category": category,
-            "Type": app_type,
-            "Content Rating": content_rating,
-            "Genres": genres,
-            "Reviews": reviews,
-            "Size": size_mb,
-            "Installs": installs,
-            "Price": price,
-            "Updated_Year": updated_year,
-            "Updated_Month": updated_month,
-        }
-        X_input = pd.DataFrame([input_data])
-        for col in cat_cols:
-            X_input[col] = encoders[col].transform(X_input[col].astype(str))
-        X_input_scaled = scaler.transform(X_input)
-        prediction = model.predict(X_input_scaled)[0]
-        prediction = np.clip(prediction, 1.0, 5.0)
-
-        st.markdown("---")
-        col1, col2, col3 = st.columns([1, 2, 1])
-        with col2:
-            st.markdown(
-                f"<div style='text-align: center; padding: 2rem; "
-                f"background: linear-gradient(135deg, #667eea, #764ba2); "
-                f"border-radius: 20px;'>"
-                f"<h2 style='color: white; margin: 0;'>Predicted Rating</h2>"
-                f"<p style='font-size: 4rem; font-weight: bold; color: white; "
-                f"margin: 0.5rem 0;'>{prediction:.2f}</p>"
-                f"<p style='color: rgba(255,255,255,0.8); margin: 0;'>"
-                f"out of 5.0</p></div>",
-                unsafe_allow_html=True
+    model = None
+    encoders = None
+    scaler = None
+    with st.spinner("Loading model..."):
+        try:
+            model = load_model()
+            encoders, scaler = get_preprocessors()
+        except Exception as e:
+            st.error(
+                "**Model unavailable.** The rating predictor model could not be loaded. "
+                "This is likely due to a scikit-learn version mismatch between the "
+                "training and deployment environments."
+            )
+            st.info(
+                "To fix this, re-run the ML notebook (`notebook/Google Play Store ML.ipynb`) "
+                "on this server or in a matching Python environment, then redeploy."
             )
 
-        feature_names = ["Category", "Type", "Content Rating", "Genres",
-                         "Reviews", "Size", "Installs", "Price",
-                         "Updated_Year", "Updated_Month"]
-        importances = model.feature_importances_
-        imp_df = pd.DataFrame({"Feature": feature_names, "Importance": importances})
-        imp_df = imp_df.sort_values("Importance", ascending=True)
+    if model is not None:
+        col1, col2, col3 = st.columns(3)
 
-        fig = px.bar(
-            imp_df, x="Importance", y="Feature",
-            orientation="h",
-            title="Feature Importance",
-            color="Importance", color_continuous_scale="teal"
-        )
-        st.plotly_chart(fig, use_container_width=True)
+        with col1:
+            category = st.selectbox("Category", sorted(df["Category"].unique()))
+            app_type = st.selectbox("Type", ["Free", "Paid"])
+            content_rating = st.selectbox("Content Rating", sorted(df["Content Rating"].unique()))
+            genres = st.selectbox("Genres", sorted(df["Genres"].unique()))
+
+        with col2:
+            reviews = st.number_input("Reviews", min_value=0, value=1000, step=100)
+            size_mb = st.number_input("Size (MB)", min_value=0.0, value=20.0, step=1.0)
+            installs = st.number_input("Installs", min_value=0, value=100000, step=10000)
+
+        with col3:
+            price = st.number_input("Price ($)", min_value=0.0, value=0.0, step=0.99)
+            updated_year = st.selectbox("Last Updated Year", sorted(df["Updated_Year"].unique()))
+            updated_month = st.selectbox("Last Updated Month", list(range(1, 13)))
+
+        if st.button("Predict Rating", type="primary", use_container_width=True):
+            cat_cols = ["Category", "Type", "Content Rating", "Genres"]
+            input_data = {
+                "Category": category,
+                "Type": app_type,
+                "Content Rating": content_rating,
+                "Genres": genres,
+                "Reviews": reviews,
+                "Size": size_mb,
+                "Installs": installs,
+                "Price": price,
+                "Updated_Year": updated_year,
+                "Updated_Month": updated_month,
+            }
+            X_input = pd.DataFrame([input_data])
+            for col in cat_cols:
+                X_input[col] = encoders[col].transform(X_input[col].astype(str))
+            X_input_scaled = scaler.transform(X_input)
+            prediction = model.predict(X_input_scaled)[0]
+            prediction = np.clip(prediction, 1.0, 5.0)
+
+            st.markdown("---")
+            col1, col2, col3 = st.columns([1, 2, 1])
+            with col2:
+                st.markdown(
+                    f"<div style='text-align: center; padding: 2rem; "
+                    f"background: linear-gradient(135deg, #667eea, #764ba2); "
+                    f"border-radius: 20px;'>"
+                    f"<h2 style='color: white; margin: 0;'>Predicted Rating</h2>"
+                    f"<p style='font-size: 4rem; font-weight: bold; color: white; "
+                    f"margin: 0.5rem 0;'>{prediction:.2f}</p>"
+                    f"<p style='color: rgba(255,255,255,0.8); margin: 0;'>"
+                    f"out of 5.0</p></div>",
+                    unsafe_allow_html=True
+                )
+
+            feature_names = ["Category", "Type", "Content Rating", "Genres",
+                             "Reviews", "Size", "Installs", "Price",
+                             "Updated_Year", "Updated_Month"]
+            importances = model.feature_importances_
+            imp_df = pd.DataFrame({"Feature": feature_names, "Importance": importances})
+            imp_df = imp_df.sort_values("Importance", ascending=True)
+
+            fig = px.bar(
+                imp_df, x="Importance", y="Feature",
+                orientation="h",
+                title="Feature Importance",
+                color="Importance", color_continuous_scale="teal"
+            )
+            st.plotly_chart(fig, use_container_width=True)
